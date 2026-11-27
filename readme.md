@@ -1,13 +1,13 @@
 <h1>test4sandbox</h1>
 This application using next tech-stack:
 
-- Spring Boot 3.2.5
-- JDK17
-- Hibernate
+- Spring Boot 4.2.0 (Spring Framework 7, Hibernate 7)
+- JDK 25 (records instead of Lombok)
+- JUnit Jupiter (via spring-boot-starter-test)
 - H2 database (create db-file)
-- NodeJS 20.12.2
-- React 18.3.1
-- React Bootstrap 2.10.2
+- Node.js 26 LTS
+- React 19.3, built with Vite 8, tested with Vitest
+- React Bootstrap 2.10
 - axios (http client)
 
 
@@ -16,17 +16,10 @@ This application using next tech-stack:
 
 Please check first next applications:
 - docker (tested on Windows10 with <a hred="https://www.docker.com/products/docker-desktop/">Docker Desktop</a>)
-- maven 3.9.1 and <a href="https://maven.apache.org/download.cgi">above</a>
-- jdk 17.0.5 and above (application develop and tested with <a href=" https://docs.aws.amazon.com/corretto/latest/corretto-17-ug/downloads-list.html">Amazon Corretto JDK 17.0.5</a>)
+- maven 3.9.x (or use the bundled wrapper <code>./mvnw</code>)
+- JDK 25 (e.g. <a href="https://adoptium.net/temurin/releases/?version=25">Eclipse Temurin 25</a>)
+- Node.js 26 LTS (see <code>app/.nvmrc</code>), only needed to run the frontend without docker
 - have opened and free port **8080** and **3000** 
-
-Amazon Corretto 17.0.5 distr can find here:
-    Windows: https://corretto.aws/downloads/latest/amazon-corretto-17-x64-windows-jdk.zip
-    Linux:   https://corretto.aws/downloads/latest/amazon-corretto-17-x64-linux-jdk.tar.gz
-    MacOS:  https://corretto.aws/downloads/latest/amazon-corretto-17-aarch64-macos-jdk.tar.gz
-
-Common distributive download page is
-https://docs.aws.amazon.com/corretto/latest/corretto-17-ug/downloads-list.html
 
 Please check your **JAVA_HOME** and **MAVEN_HOME**, run commands such
 **java -version** and **mvn -version** and make sure that all working fine

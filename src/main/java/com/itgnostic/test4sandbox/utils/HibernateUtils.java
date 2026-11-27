@@ -1,5 +1,6 @@
 package com.itgnostic.test4sandbox.utils;
 
+import com.itgnostic.test4sandbox.db.entity.EmployeeEntity;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
@@ -11,13 +12,11 @@ public class HibernateUtils {
     private static SessionFactory buildSessionFactory() {
         try {
             StandardServiceRegistry serviceRegistry = new StandardServiceRegistryBuilder()
-                    //.configure("META-INF/persistence.xml")
                     .configure("hibernate.cfg.xml")
                     .build();
 
             return new MetadataSources(serviceRegistry)
-                    .addAnnotatedClass(EmployeeUtils.class)
-                    .addPackage("com.itgnostic.test4sandbox.db.entity")
+                    .addAnnotatedClass(EmployeeEntity.class)
                     .buildMetadata()
                     .buildSessionFactory();
         } catch (Exception ex) {

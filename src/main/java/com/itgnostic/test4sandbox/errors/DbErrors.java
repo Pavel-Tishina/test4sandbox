@@ -18,7 +18,7 @@ public enum DbErrors {
     DB_SAVE_NEW_ERROR("Error with save new record"),
     NO_CHANGES("No changes");
 
-    private String error;
+    private final String error;
 
     DbErrors(String error) {
         this.error = error;

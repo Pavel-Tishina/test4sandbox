@@ -1,11 +1,10 @@
 package com.itgnostic.test4sandbox.utils;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
-public class RestApiUtilsTest {
+class RestApiUtilsTest {
     private static final String[] PARAMS_BAD = {null, "", "&&&", "one ", "\t5", "5, one", "5,one&"};
     private static final String PARAMS_OK_1 = "one";
     private static final String PARAMS_OK_2 = "5";
@@ -20,7 +19,7 @@ public class RestApiUtilsTest {
 
 
     @Test
-    public void getParamsAsArrayTest() {
+    void getParamsAsArrayTest() {
         String[] badValue = new String[0];
         String[] oneValue = {"one"};
         String[] oneValue2 = {"5"};
@@ -38,7 +37,7 @@ public class RestApiUtilsTest {
     }
 
     @Test
-    public void getIntParamsAsArrayTest() {
+    void getIntParamsAsArrayTest() {
         long[] badValue = new long[0];
         long[] oneValue = {5};
         long[] lotValues = {5,6};

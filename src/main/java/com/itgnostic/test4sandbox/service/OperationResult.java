@@ -5,31 +5,39 @@ import com.itgnostic.test4sandbox.db.entity.EmployeeEntity;
 import com.itgnostic.test4sandbox.errors.DbErrors;
 import com.itgnostic.test4sandbox.utils.EmployeeUtils;
 import com.itgnostic.test4sandbox.web.api.rest.model.RespEmployeeModel;
-import lombok.Getter;
 
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.itgnostic.test4sandbox.common.Const.DT;
 import static com.itgnostic.test4sandbox.errors.DbErrors.BAD_RESULT;
 import static com.itgnostic.test4sandbox.errors.DbErrors.DB_ERROR;
 
 public class OperationResult {
-    @Getter
-    private List<RespEmployeeModel> resultList = new ArrayList<>();
-    @Getter
+    private final List<RespEmployeeModel> resultList = new ArrayList<>();
     private final List<String> errorList = new ArrayList<>();
 
-    OperationResult() {}
+    public OperationResult() {}
+
+    public List<RespEmployeeModel> getResultList() {
+        return resultList;
+    }
+
+    public List<String> getErrorList() {
+        return errorList;
+    }
 
     OperationResult(Object result, EmployeeService employeeService) {
-        if (result instanceof EmployeeEntity r)
-            addResult(r, employeeService);
-        else if (result instanceof List rl && !rl.isEmpty() && rl.iterator().next() instanceof EmployeeEntity)
-            addResult((List<EmployeeEntity>) rl, employeeService);
-        else if (result == null)
-            addError(BAD_RESULT);
+        switch (result) {
+            case EmployeeEntity r -> addResult(r, employeeService);
+            case List<?> rl when !rl.isEmpty() && rl.getFirst() instanceof EmployeeEntity -> {
+                @SuppressWarnings("unchecked")
+                List<EmployeeEntity> entities = (List<EmployeeEntity>) rl;
+                addResult(entities, employeeService);
+            }
+            case null -> addError(BAD_RESULT);
+            default -> {
+            }
+        }
     }
 
     public void addResult(EmployeeEntity result, EmployeeService employeeService) {
@@ -81,18 +89,18 @@ public class OperationResult {
                 .filter(EmployeeUtils::allReqFieldsOk)
                 .flatMap(e -> {
                     Map<String, Object> map = Map.of(
-                            "id", e.getId(),
-                            "firstName", e.getFirstName(),
-                            "lastName", e.getLastName(),
-                            "fullName", e.getFullName(),
-                            "position", Strings.nullToEmpty(e.getPosition()),
-                            "supervisor", e.getSupervisorId(),
-                            "supervisorFullName", e.getSupervisorFullName(),
-                            "created", e.getCreated()
+                            "id", e.id(),
+                            "firstName", e.firstName(),
+                            "lastName", e.lastName(),
+                            "fullName", e.fullName(),
+                            "position", Strings.nullToEmpty(e.position()),
+                            "supervisor", e.supervisorId(),
+                            "supervisorFullName", e.supervisorFullName(),
+                            "created", e.created()
                     );
                     return Stream.of(map);
                 })
-                .collect(Collectors.toList());
+                .toList();
     }
 
 }

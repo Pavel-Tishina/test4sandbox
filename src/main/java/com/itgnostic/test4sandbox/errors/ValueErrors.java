@@ -11,7 +11,7 @@ public enum ValueErrors {
     NOT_SET_FIRST_NAME("First Name can't be null or empty"),
     NOT_SET_LAST_NAME("Last Name can't be null or empty");
 
-    private String error;
+    private final String error;
 
     ValueErrors(String error) {
         this.error = error;

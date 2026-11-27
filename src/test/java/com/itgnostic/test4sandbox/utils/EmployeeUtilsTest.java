@@ -1,20 +1,20 @@
 package com.itgnostic.test4sandbox.utils;
 
 import com.itgnostic.test4sandbox.db.entity.EmployeeEntity;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.Date;
 import java.util.Set;
 
 import static com.itgnostic.test4sandbox.common.Const.DT;
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
-public class EmployeeUtilsTest {
+class EmployeeUtilsTest {
     private static final EmployeeEntity EMPLOYEE = new EmployeeEntity();
 
-    @Before
-    public void init() {
+    @BeforeEach
+    void init() {
         EMPLOYEE.setFirstName("Thomas");
         EMPLOYEE.setFirstName("Edison");
         EMPLOYEE.setPosition("Apple's salesman");
@@ -24,7 +24,7 @@ public class EmployeeUtilsTest {
     }
 
     @Test
-    public void getCreatedDateTest() {
+    void getCreatedDateTest() {
         EmployeeEntity e = new EmployeeEntity();
         Date now = new Date();
 
@@ -34,7 +34,7 @@ public class EmployeeUtilsTest {
     }
 
     @Test
-    public void someChangesTest() {
+    void someChangesTest() {
         assertFalse(EmployeeUtils.someChanges(
                 EMPLOYEE, EMPLOYEE.getFirstName(), EMPLOYEE.getLastName(), EMPLOYEE.getPosition(),
                 EMPLOYEE.getSupervisor(), EMPLOYEE.getSubordinates()));

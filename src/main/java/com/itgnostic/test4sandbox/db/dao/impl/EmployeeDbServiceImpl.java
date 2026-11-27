@@ -1,187 +1,116 @@
 package com.itgnostic.test4sandbox.db.dao.impl;
 
-
 import com.itgnostic.test4sandbox.db.dao.EmployeeDbService;
 import com.itgnostic.test4sandbox.db.entity.EmployeeEntity;
-import jakarta.persistence.PersistenceContext;
-import jakarta.transaction.Transactional;
-import org.hibernate.Session;
-import org.hibernate.Transaction;
-import org.hibernate.query.Query;
+import org.hibernate.SessionFactory;
 
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.LongStream;
 
-
+/**
+ * Hibernate based DAO.
+ * <p>
+ * Every operation runs in its own short-lived {@link org.hibernate.Session}: a Session is not thread-safe,
+ * and this DAO is shared by all concurrent HTTP requests. Returned entities are therefore detached.
+ */
 public class EmployeeDbServiceImpl implements EmployeeDbService {
+    private static final String ENTITY_NAME = EmployeeEntity.class.getName();
 
-    @PersistenceContext
-    private final Session session;
-    private final String entityName = EmployeeEntity.class.getName();
+    private final SessionFactory sessionFactory;
 
-
-
-    public EmployeeDbServiceImpl(Session session) {
-        this.session = session;
+    public EmployeeDbServiceImpl(SessionFactory sessionFactory) {
+        this.sessionFactory = sessionFactory;
     }
 
     @Override
-    @Transactional
     public Long add(EmployeeEntity e) {
-        if (!session.isOpen() || e.getId() != null)
+        if (e.getId() != null)
             return null;
 
-        Transaction transaction = session.beginTransaction();
-
-        Long out = (Long) session.save(e);
-        //session.persist(e);
-        //session.flush();
-        transaction.commit();
-
-        return out;
+        sessionFactory.inTransaction(session -> session.persist(e));
+        return e.getId();
     }
 
     @Override
-    @Transactional
     public EmployeeEntity get(long id) {
-        if (!session.isOpen())
-            return null;
-
-        return session.get(EmployeeEntity.class, id);
+        return sessionFactory.fromSession(session -> session.find(EmployeeEntity.class, id));
     }
 
     @Override
-    @Transactional
     public List<EmployeeEntity> get(long page, long limit) {
-        String jpql = "FROM " + entityName;
-
-        Query query = session.createQuery(jpql);
-        query.setFirstResult((int) (page * limit));
-        query.setMaxResults((int) limit);
-
-        return query.list();
+        return sessionFactory.fromSession(session ->
+                session.createSelectionQuery("FROM " + ENTITY_NAME + " e ORDER BY e.id", EmployeeEntity.class)
+                        .setFirstResult((int) (page * limit))
+                        .setMaxResults((int) limit)
+                        .list());
     }
 
     @Override
     public List<EmployeeEntity> getPossibleSupervisors(Long subId) {
-        return executeQuery("SELECT e FROM %s e".formatted(entityName));
+        return sessionFactory.fromSession(session ->
+                session.createSelectionQuery("FROM " + ENTITY_NAME + " e ORDER BY e.id", EmployeeEntity.class)
+                        .list());
     }
 
     @Override
-    @Transactional
-    public List<EmployeeEntity> getList(long[] ids) {
-        return getList(LongStream.of(ids).boxed().collect(Collectors.toSet()));
-    }
-
-    @Override
-    @Transactional
     public List<EmployeeEntity> getList(Collection<Long> ids) {
-        if (!session.isOpen())
-            return null;
-
-        return executeQuery("SELECT e FROM %s e WHERE e.id IN :ids".formatted(entityName), "ids", ids);
+        return sessionFactory.fromSession(session ->
+                session.createSelectionQuery("FROM " + ENTITY_NAME + " e WHERE e.id IN :ids ORDER BY e.id", EmployeeEntity.class)
+                        .setParameter("ids", ids)
+                        .list());
     }
 
     @Override
-    @Transactional
     public EmployeeEntity modify(EmployeeEntity e) {
-        if (!session.isOpen() || e == null || e.getId() == null)
+        if (e == null || e.getId() == null)
             return null;
 
-        EmployeeEntity existed = get(e.getId());
-        if (existed == null || existed.equals(e) || !existed.getCreated().equals(e.getCreated()))
-            return null;
+        return sessionFactory.fromTransaction(session -> {
+            EmployeeEntity existed = session.find(EmployeeEntity.class, e.getId());
+            if (existed == null || existed.equals(e) || !existed.getCreated().equals(e.getCreated()))
+                return null;
 
-        if (!Objects.equals(existed.getSupervisor(), e.getSupervisor()))
-            existed.setSupervisor(e.getSupervisor());
+            if (!Objects.equals(existed.getSupervisor(), e.getSupervisor()))
+                existed.setSupervisor(e.getSupervisor());
 
-        if (!Objects.equals(existed.getPosition(), e.getPosition()))
-            existed.setPosition(e.getPosition());
+            if (!Objects.equals(existed.getPosition(), e.getPosition()))
+                existed.setPosition(e.getPosition());
 
-        if (!Objects.equals(existed.getFirstName(), e.getFirstName()))
-            existed.setFirstName(e.getFirstName());
+            if (!Objects.equals(existed.getFirstName(), e.getFirstName()))
+                existed.setFirstName(e.getFirstName());
 
-        if (!Objects.equals(existed.getLastName(), e.getLastName()))
-            existed.setLastName(e.getLastName());
+            if (!Objects.equals(existed.getLastName(), e.getLastName()))
+                existed.setLastName(e.getLastName());
 
-        if (!Objects.equals(existed.getSubordinates(), e.getSubordinates()))
-            existed.setSubordinates(e.getSubordinates() == null
-                    ? new HashSet<>() : e.getSubordinates());
+            if (!Objects.equals(existed.getSubordinates(), e.getSubordinates()))
+                existed.setSubordinates(e.getSubordinates() == null
+                        ? new HashSet<>() : new HashSet<>(e.getSubordinates()));
 
-        Transaction transaction = session.beginTransaction();
-
-        session.merge(existed);
-        session.flush();
-        transaction.commit();
-        return existed;
+            return existed; // changes are flushed when the transaction commits
+        });
     }
 
     @Override
-    @Transactional
     public Boolean del(EmployeeEntity e) {
-        if (!session.isOpen())
-            return false;
-
         if (e.getId() == null)
             return null;
 
-        Transaction transaction = session.beginTransaction();
-        session.remove(e);
-        session.flush();
-        transaction.commit();
+        return sessionFactory.fromTransaction(session -> {
+            EmployeeEntity existed = session.find(EmployeeEntity.class, e.getId());
+            if (existed == null)
+                return false;
 
-        return true;
+            session.remove(existed);
+            return true;
+        });
     }
 
     @Override
-    @Transactional
-    public Boolean del(int id) {
-        return del(get(id));
-    }
-
-    @Override
-    @Transactional
-    public Long getLastIndex() {
-        if (!session.isOpen())
-            return null;
-
-        String jpql = "SELECT MAX(e.id) FROM " + entityName + " e";
-        Query query = session.createQuery(jpql, EmployeeEntity.class);
-
-        Object out = query.getSingleResult();
-
-        return out == null ? null : (Long) out;
-    }
-
-    @Override
-    @Transactional
     public Long getTotal() {
-        Query<Long> query = session.createQuery("select count(*) from " + entityName, Long.class);
-        return query.getSingleResult();
-    }
-
-    @Transactional
-    protected List<EmployeeEntity> executeQuery(String sql, String param, Object val) {
-        if (!session.isOpen())
-            return null;
-
-        Query<EmployeeEntity> query = session.createQuery(sql, EmployeeEntity.class);
-        query.setParameter(param, val);
-
-        return query.getResultList();
-    }
-
-    @Transactional
-    protected List<EmployeeEntity> executeQuery(String sql) {
-        if (!session.isOpen())
-            return null;
-
-        Query<EmployeeEntity> query = session.createQuery(sql, EmployeeEntity.class);
-
-        return query.getResultList();
+        return sessionFactory.fromSession(session ->
+                session.createSelectionQuery("SELECT count(e) FROM " + ENTITY_NAME + " e", Long.class)
+                        .getSingleResult());
     }
 }

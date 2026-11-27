@@ -2,17 +2,15 @@ package com.itgnostic.test4sandbox.service;
 
 import com.google.common.collect.Sets;
 import com.itgnostic.test4sandbox.db.dao.EmployeeDbService;
-import com.itgnostic.test4sandbox.db.dao.impl.EmployeeDbServiceImpl;
 import com.itgnostic.test4sandbox.db.entity.EmployeeEntity;
 import com.itgnostic.test4sandbox.errors.RestApiErrors;
 import com.itgnostic.test4sandbox.errors.ValueErrors;
 import com.itgnostic.test4sandbox.utils.EmployeeUtils;
-import com.itgnostic.test4sandbox.utils.HibernateUtils;
-import lombok.NonNull;
-import org.h2.util.StringUtils;
+import com.itgnostic.test4sandbox.utils.TextUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -22,11 +20,10 @@ import static com.itgnostic.test4sandbox.errors.DbErrors.*;
 
 @Service
 public class EmployeeService {
-    EmployeeDbService employeeDbService;
+    private final EmployeeDbService employeeDbService;
 
-
-    public EmployeeService() {
-        employeeDbService = new EmployeeDbServiceImpl(HibernateUtils.getSessionFactory().openSession());
+    public EmployeeService(EmployeeDbService employeeDbService) {
+        this.employeeDbService = employeeDbService;
     }
 
     public OperationResult add(String firstName, String lastName, String position, Long supervisor) {
@@ -124,10 +121,17 @@ public class EmployeeService {
         return out;
     }
 
+    /**
+     * Updates an employee and keeps the supervisor / subordinate links of the other employees in sync.
+     *
+     * @param newSubordinates the new subordinate ids, or {@code null} to keep the current ones
+     */
     public OperationResult modify(Long id, String newFirstName, String newLastName, String newPosition, Long newSupervisor, Set<Long> newSubordinates) {
         OperationResult out = prapareOperationResult(newFirstName, newLastName, newSupervisor);
-        if (id == null)
+        if (id == null) {
             out.addError(EMPLOYEES_ID_IS_NULL);
+            return out;
+        }
 
         EmployeeEntity editEntity = employeeDbService.get(id);
 
@@ -137,41 +141,43 @@ public class EmployeeService {
         if (out.hasErrors())
             return out;
 
-        if (EmployeeUtils.someChanges(editEntity, newFirstName, newLastName, newPosition, newSupervisor, newSubordinates)) {
-            Long oldSupervisorId = editEntity.getSupervisor();
-            Set<Long> oldSubordinates = editEntity.getSubordinates();
+        Set<Long> oldSubordinates = Set.copyOf(orEmpty(editEntity.getSubordinates()));
+        Set<Long> subordinates = newSubordinates == null ? oldSubordinates : newSubordinates;
 
-            EmployeeEntity resultEntity = employeeDbService.modify(
-                    EmployeeUtils.updateValues(
-                            editEntity.clone(), newFirstName, newLastName, newPosition, newSupervisor, newSubordinates));
+        if (subordinates.contains(id))
+            out.addError(ValueErrors.EMPLOYEE_ID_IN_SUBS.getErrorText());
+        if (newSupervisor != null && subordinates.contains(newSupervisor))
+            out.addError(ValueErrors.SUPERVISOR_ID_IN_SUBS.getErrorText());
 
-            if (resultEntity != null) {
-                out.addResult(resultEntity, this);
+        if (out.hasErrors())
+            return out;
 
-                if (!Objects.equals(oldSupervisorId, resultEntity.getSupervisor())) {
-                    if (oldSupervisorId != null)
-                        addOrRemoveSubForSupervisor(oldSupervisorId, resultEntity.getId(), true);
-
-                    if (resultEntity.getSupervisor() != null)
-                        addOrRemoveSubForSupervisor(resultEntity.getSupervisor(), resultEntity.getId(), false);
-                }
-
-                if (Objects.equals(oldSubordinates, resultEntity.getSubordinates())) {
-                    addOrRemoveSupervisorFor(resultEntity.getId(), Sets.difference(oldSubordinates, resultEntity.getSubordinates()), true);
-                    addOrRemoveSupervisorFor(resultEntity.getId(), Sets.difference(resultEntity.getSubordinates(), oldSubordinates), false);
-                }
-
-            }
-
-            out.addResult(
-                    employeeDbService.modify(
-                            EmployeeUtils.updateValues(
-                                    editEntity.clone(), newFirstName, newLastName, newPosition, newSupervisor, newSubordinates)),
-                   this
-            );
-        }
-        else
+        if (!EmployeeUtils.someChanges(editEntity, newFirstName, newLastName, newPosition, newSupervisor, subordinates)) {
             out.addError(NO_CHANGES);
+            return out;
+        }
+
+        Long oldSupervisorId = editEntity.getSupervisor();
+
+        EmployeeEntity resultEntity = employeeDbService.modify(
+                EmployeeUtils.updateValues(
+                        editEntity.clone(), newFirstName, newLastName, newPosition, newSupervisor, new HashSet<>(subordinates)));
+
+        out.addResult(resultEntity, this); // null -> BAD_RESULT error
+
+        if (resultEntity == null)
+            return out;
+
+        if (!Objects.equals(oldSupervisorId, newSupervisor)) {
+            if (oldSupervisorId != null)
+                addOrRemoveSubForSupervisor(oldSupervisorId, id, true);
+
+            if (newSupervisor != null)
+                addOrRemoveSubForSupervisor(newSupervisor, id, false);
+        }
+
+        addOrRemoveSupervisorFor(id, Sets.difference(oldSubordinates, subordinates), true);
+        addOrRemoveSupervisorFor(id, Sets.difference(subordinates, oldSubordinates), false);
 
         return out;
     }
@@ -224,7 +230,7 @@ public class EmployeeService {
                 .stream()
                 .filter(e -> !Objects.equals(e.getId(), subId))
                 .filter(e -> e.getSupervisor() == null || !Objects.equals(e.getSupervisor(), subId))
-                .filter(e -> !e.getSubordinates().contains(subId)).collect(Collectors.toList());
+                .filter(e -> !e.getSubordinates().contains(subId)).toList();
 
         OperationResult out = new OperationResult();
         out.addResult(supervisors, this);
@@ -232,62 +238,13 @@ public class EmployeeService {
         return out;
     }
 
-    // TODO : if employee remove - need delete all supervisor and subordinates
-
-
-    private String canSetSupervisor(long employeeId, long supervisorId) {
-        EmployeeEntity employeeEntity = employeeDbService.get(employeeId);
-
-        if (employeeEntity == null)
-            return EMPLOYEE_NOT_FOUND.getErrorText().formatted(employeeId);
-        else if (employeeEntity.getSupervisor() != null)
-            return EMPLOYEE_ALREADY_HAS_SUPERVISOR.getErrorText().formatted(employeeEntity);
-        else {
-            EmployeeEntity supervisorEntity = employeeDbService.get(supervisorId);
-
-            if (supervisorEntity == null)
-                return SUPERVISOR_NOT_FOUND.getErrorText().formatted(employeeId);
-            else if (checkAllSubordinates(employeeEntity, supervisorId)) {
-                return EMPLOYEE_CAN_NOT_BE_SUPERVISOR.getErrorText().formatted(
-                        EmployeeUtils.getFullName(employeeEntity), EmployeeUtils.getFullName(supervisorEntity));
-            }
-        }
-
-        return ""; // it's ok!
-    }
-
-    private boolean checkAllSubordinates(@NonNull EmployeeEntity employee, long id) {
-        if (employee.getSubordinates() == null)
-            return false;
-        else if (employee.getSubordinates().contains(id))
-            return true;
-        else {
-            for (Long subordinateId : employee.getSubordinates()) {
-                if (subordinateId == null)
-                    continue;
-                EmployeeEntity subEnt = employeeDbService.get(subordinateId);
-                if (subEnt == null)
-                    continue;
-
-                if (checkAllSubordinates(subEnt, id))
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
-    private boolean employeeHasSubordinate(@NonNull EmployeeEntity employee, long id) {
-        return employee.getSubordinates() == null || employee.getSubordinates().contains(id);
-    }
-
     private OperationResult prapareOperationResult(String firstName, String lastName, Long supervisor) {
         OperationResult out = new OperationResult();
 
-        if (StringUtils.isNullOrEmpty(firstName) || firstName.trim().isEmpty())
+        if (TextUtils.isBlank(firstName))
             out.addError(EMPLOYEE_NOT_SET_FIRST_NAME);
 
-        if (StringUtils.isNullOrEmpty(lastName) || lastName.trim().isEmpty())
+        if (TextUtils.isBlank(lastName))
             out.addError(EMPLOYEE_NOT_SET_LAST_NAME);
 
         if (supervisor != null) {
@@ -300,32 +257,53 @@ public class EmployeeService {
         return out;
     }
 
+    // Entities returned by the DAO are managed by Hibernate: never change them in place,
+    // always modify a copy, otherwise the DAO sees "no changes" and nothing is committed.
+
     private void addOrRemoveSubForSupervisor(long supervisorId, long subId, boolean remove) {
         EmployeeEntity superVisor = employeeDbService.get(supervisorId);
-        if (superVisor != null) {
-            Set<Long> subs = superVisor.getSubordinates();
-            if (remove)
-                subs.remove(subId);
-            else
-                subs.add(subId);
+        if (superVisor == null)
+            return;
 
-            superVisor.setSubordinates(subs);
-            employeeDbService.modify(superVisor.clone());
+        Set<Long> subs = new HashSet<>(orEmpty(superVisor.getSubordinates()));
+        boolean changed = remove ? subs.remove(subId) : subs.add(subId);
+
+        if (changed) {
+            EmployeeEntity copy = superVisor.clone();
+            copy.setSubordinates(subs);
+            employeeDbService.modify(copy);
         }
     }
 
     private void addOrRemoveSupervisorFor(long supervisorId, Set<Long> subIds, boolean remove) {
         for (Long subId : subIds) {
             EmployeeEntity subE = employeeDbService.get(subId);
-            if (subE != null) {
-                if (remove && Objects.equals(subE.getSupervisor(), supervisorId))
-                    subE.setSupervisor(null);
-                else if (!remove && subE.getSupervisor() == null)
-                    subE.setSupervisor(supervisorId);
+            if (subE == null)
+                continue;
 
-                employeeDbService.modify(subE.clone());
+            Long currentSupervisor = subE.getSupervisor();
+            if (remove) {
+                if (Objects.equals(currentSupervisor, supervisorId))
+                    setSupervisor(subE, null);
+            }
+            else if (!Objects.equals(currentSupervisor, supervisorId)) {
+                // the employee leaves the team of the previous supervisor
+                if (currentSupervisor != null)
+                    addOrRemoveSubForSupervisor(currentSupervisor, subId, true);
+
+                setSupervisor(subE, supervisorId);
             }
         }
+    }
+
+    private void setSupervisor(EmployeeEntity e, Long supervisorId) {
+        EmployeeEntity copy = e.clone();
+        copy.setSupervisor(supervisorId);
+        employeeDbService.modify(copy);
+    }
+
+    private static Set<Long> orEmpty(Set<Long> set) {
+        return set == null ? Set.of() : set;
     }
 
 }

@@ -5,7 +5,7 @@ public enum RestApiErrors {
     NO_PARAM("Not found param '%s'"),
     NO_PARAM_VALUE("There is no value of param %s");
 
-    private String error;
+    private final String error;
 
     RestApiErrors(String error) {
         this.error = error;
