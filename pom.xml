@@ -42,7 +42,7 @@
 
 		<!-- 		COMMON			-->
 		<dependency>
-			<!-- connection pool for the native Hibernate SessionFactory (hibernate.cfg.xml) -->
+			<!-- HikariCP for Hibernate-managed connections; now only used by the tests (TestDatabase) -->
 			<groupId>org.hibernate.orm</groupId>
 			<artifactId>hibernate-hikaricp</artifactId>
 		</dependency>
